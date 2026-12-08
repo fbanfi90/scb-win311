@@ -1,0 +1,93 @@
+# MAKEFILE - SCB for Windows 3.11, Microsoft Visual C++ 1.x (16-bit).
+#
+#   nmake              builds SCBWIN.EXE (Windows GUI) and SCBCLI.EXE (DOS)
+#   nmake SCBWIN.EXE   only the Windows program
+#   nmake clean
+#
+# Run MSVCVARS.BAT first (sets PATH, INCLUDE and LIB).
+# Both programs use the large memory model; the shared SCB core is
+# compiled twice (Windows objects *.OBJ, DOS objects *D.OBJ).
+
+CC      = cl
+COMMON  = /nologo /c /AL /G2 /W3 /Ox /Gs
+WCFLAGS = $(COMMON) /Zp1 /GA /DSCB_WIN16
+DCFLAGS = $(COMMON)
+
+CORE_H  = scbtypes.h scbcore.h aes.h sha256.h hmap.h
+WOBJS   = SCBWIN.OBJ SCBCORE.OBJ AES.OBJ SHA256.OBJ HMAP.OBJ SCBMEM.OBJ
+DOBJS   = SCBCLI.OBJ SCBCORED.OBJ AESD.OBJ SHA256D.OBJ HMAPD.OBJ SCBMEMD.OBJ
+
+all: SCBWIN.EXE SCBCLI.EXE
+
+# ---- Windows GUI -------------------------------------------------------
+
+SCBWIN.EXE: $(WOBJS) SCBWIN.RES SCBWIN.DEF
+	link /NOLOGO /NOD /NOE /ALIGN:16 /ONERROR:NOEXE @<<SCBWIN.LNK
+$(WOBJS)
+SCBWIN.EXE
+NUL
+LLIBCEW LIBW COMMDLG TOOLHELP OLDNAMES
+SCBWIN.DEF;
+<<
+	rc /nologo -t SCBWIN.RES SCBWIN.EXE
+
+SCBWIN.RES: SCBWIN.RC SCBWIN.H SCBWIN.ICO
+	rc /nologo -r SCBWIN.RC
+
+SCBWIN.OBJ: SCBWIN.C SCBWIN.H $(CORE_H)
+	$(CC) $(WCFLAGS) SCBWIN.C
+
+SCBCORE.OBJ: SCBCORE.C $(CORE_H)
+	$(CC) $(WCFLAGS) SCBCORE.C
+
+AES.OBJ: AES.C aes.h scbtypes.h
+	$(CC) $(WCFLAGS) AES.C
+
+SHA256.OBJ: SHA256.C sha256.h scbtypes.h
+	$(CC) $(WCFLAGS) SHA256.C
+
+HMAP.OBJ: HMAP.C hmap.h scbtypes.h
+	$(CC) $(WCFLAGS) HMAP.C
+
+SCBMEM.OBJ: SCBMEM.C scbtypes.h
+	$(CC) $(WCFLAGS) SCBMEM.C
+
+# ---- DOS command line ----------------------------------------------------
+
+SCBCLI.EXE: $(DOBJS)
+	link /NOLOGO /NOE /STACK:8192 @<<SCBCLI.LNK
+$(DOBJS)
+SCBCLI.EXE
+NUL
+LLIBCE OLDNAMES;
+<<
+
+SCBCLI.OBJ: SCBCLI.C $(CORE_H)
+	$(CC) $(DCFLAGS) SCBCLI.C
+
+SCBCORED.OBJ: SCBCORE.C $(CORE_H)
+	$(CC) $(DCFLAGS) /FoSCBCORED.OBJ SCBCORE.C
+
+AESD.OBJ: AES.C aes.h scbtypes.h
+	$(CC) $(DCFLAGS) /FoAESD.OBJ AES.C
+
+SHA256D.OBJ: SHA256.C sha256.h scbtypes.h
+	$(CC) $(DCFLAGS) /FoSHA256D.OBJ SHA256.C
+
+HMAPD.OBJ: HMAP.C hmap.h scbtypes.h
+	$(CC) $(DCFLAGS) /FoHMAPD.OBJ HMAP.C
+
+SCBMEMD.OBJ: SCBMEM.C scbtypes.h
+	$(CC) $(DCFLAGS) /FoSCBMEMD.OBJ SCBMEM.C
+
+clean:
+	-del *.OBJ
+	-del *.RES
+	-del *.LNK
+	-del SCBWIN.EXE
+	-del SCBCLI.EXE
+	-del *.CRF
+	-del MSVC.BND
+	-del *.PDB
+	-del *.VCW
+	-del *.WSP

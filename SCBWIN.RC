@@ -1,0 +1,121 @@
+/* SCBWIN.RC - resources for SCB for Windows 3.11 */
+#include <windows.h>
+#include "scbwin.h"
+
+ScbIcon ICON SCBWIN.ICO
+
+MAINMENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "Select &Input File...",   IDM_INPUT
+        MENUITEM "Select &Key File...",     IDM_KEY
+        MENUITEM "Select &Output File...",  IDM_OUTPUT
+        MENUITEM "&New Random Key File...", IDM_NEWKEY
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",                   IDM_EXIT
+    END
+    POPUP "&Parameters"
+    BEGIN
+        MENUITEM "&Small files (sigma 16, tau 112)", IDM_PRESET_S
+        MENUITEM "&Large files (sigma 24, tau 104)", IDM_PRESET_L
+        MENUITEM SEPARATOR
+        MENUITEM "&Suggest for Input File",           IDM_PRESET_AUTO
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&About SCB...",            IDM_ABOUT
+    END
+END
+
+MAINDLG DIALOG 0, 0, 316, 262
+STYLE WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "SCB - Secure Codebook Encryption"
+CLASS "ScbMain"
+MENU MAINMENU
+FONT 8, "MS Sans Serif"
+BEGIN
+    GROUPBOX        "Operation", -1, 6, 2, 304, 24
+    CONTROL         "&Encrypt", IDC_ENC, "button",
+                    BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 14, 12, 44, 10
+    CONTROL         "&Decrypt", IDC_DEC, "button",
+                    BS_AUTORADIOBUTTON, 64, 12, 44, 10
+    CONTROL         "&Verify: decrypt in memory and count errors",
+                    IDC_VERIFY, "button",
+                    BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, 124, 12, 182, 10
+
+    GROUPBOX        "Files", -1, 6, 28, 304, 58
+    LTEXT           "&Input file:", -1, 14, 41, 44, 8
+    EDITTEXT        IDC_INPUT, 60, 39, 190, 12, ES_AUTOHSCROLL
+    PUSHBUTTON      "Browse...", IDC_BR_INPUT, 256, 38, 48, 14
+    LTEXT           "&Key file:", -1, 14, 56, 44, 8
+    EDITTEXT        IDC_KEY, 60, 54, 136, 12, ES_AUTOHSCROLL
+    PUSHBUTTON      "&New Key...", IDC_NEWKEY, 202, 53, 48, 14
+    PUSHBUTTON      "Browse...", IDC_BR_KEY, 256, 53, 48, 14
+    LTEXT           "&Output file:", -1, 14, 71, 44, 8
+    EDITTEXT        IDC_OUTPUT, 60, 69, 190, 12, ES_AUTOHSCROLL
+    PUSHBUTTON      "Browse...", IDC_BR_OUTPUT, 256, 68, 48, 14
+
+    GROUPBOX        "SCB Parameters", -1, 6, 88, 304, 82
+    CTEXT           "s", IDC_SIGMA_SYM, 12, 97, 14, 13
+    SCROLLBAR       IDC_SIGMA, 30, 99, 176, 10, WS_TABSTOP
+    LTEXT           "", IDC_SIGMA_VAL, 212, 100, 94, 8
+    CTEXT           "t", IDC_TAU_SYM, 12, 111, 14, 13
+    SCROLLBAR       IDC_TAU, 30, 113, 176, 10, WS_TABSTOP
+    LTEXT           "", IDC_TAU_VAL, 212, 114, 94, 8
+    LTEXT           "", IDC_SIGMA_DESC, 30, 126, 276, 8
+    CONTROL         "&Maximize hash bits (recommended)", IDC_MAXTAU, "button",
+                    BS_AUTOCHECKBOX | WS_TABSTOP, 30, 137, 150, 10
+    RTEXT           "", IDC_SUM, 186, 138, 118, 8
+    LTEXT           "Block:", -1, 12, 154, 24, 8
+    CONTROL         "", IDC_LAYOUT, "ScbLayout", WS_CHILD | WS_VISIBLE,
+                    38, 151, 266, 14
+
+    GROUPBOX        "Analysis", -1, 6, 172, 150, 68
+    LTEXT           "", IDC_AN_SIZE, 12, 182, 140, 8
+    LTEXT           "", IDC_AN_BLOCKS, 12, 191, 140, 8
+    LTEXT           "", IDC_AN_SEC, 12, 200, 140, 8
+    LTEXT           "", IDC_AN_COR, 12, 209, 140, 8
+    LTEXT           "", IDC_AN_REC, 12, 218, 140, 8
+    LTEXT           "", IDC_AN_REP, 12, 227, 140, 8
+
+    GROUPBOX        "Status", -1, 160, 172, 150, 68
+    CONTROL         "Ready", IDC_BADGE, "ScbBadge", WS_CHILD | WS_VISIBLE,
+                    166, 182, 138, 14
+    LTEXT           "", IDC_INFO, 166, 200, 138, 17
+    CONTROL         "", IDC_PROGRESS, "ScbProgress", WS_CHILD | WS_VISIBLE,
+                    166, 221, 138, 12
+
+    DEFPUSHBUTTON   "&Start", IDC_START, 144, 244, 50, 14, WS_GROUP
+    PUSHBUTTON      "S&top", IDC_STOP, 202, 244, 50, 14, WS_DISABLED
+    PUSHBUTTON      "E&xit", IDC_EXIT, 260, 244, 50, 14
+END
+
+KEYDLG DIALOG 0, 0, 200, 150
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "New Random Key File"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "Move the mouse around in the box below. Its positions and timings are mixed with SHA-256 into a random 128-bit key.",
+                    IDC_KTEXT, 8, 6, 184, 24
+    CONTROL         "", IDC_ENTROPY, "ScbEntropy", WS_CHILD | WS_VISIBLE | WS_BORDER,
+                    8, 32, 184, 76
+    CONTROL         "", IDC_KPROGRESS, "ScbProgress", WS_CHILD | WS_VISIBLE,
+                    8, 112, 184, 12
+    DEFPUSHBUTTON   "&Save Key...", IDOK, 46, 130, 52, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 104, 130, 52, 14
+END
+
+ABOUTDLG DIALOG 30, 40, 214, 96
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About SCB"
+FONT 8, "MS Sans Serif"
+BEGIN
+    ICON            "ScbIcon", IDC_ABOUT_ICON, 10, 10, 18, 20
+    LTEXT           "SCB for Windows 3.11", -1, 40, 10, 166, 8
+    LTEXT           "Secure Codebook (SCB) mode: semantically secure, length-preserving file encryption with AES-128 and SHA-256.",
+                    -1, 40, 22, 166, 24
+    LTEXT           "https://eprint.iacr.org/2022/1702", -1, 40, 48, 166, 8
+    LTEXT           "Copyright (C) 2026 Fabio Banfi", -1, 40, 60, 166, 8
+    DEFPUSHBUTTON   "OK", IDOK, 87, 76, 40, 14
+END

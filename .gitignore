@@ -1,0 +1,27 @@
+# Build output (MAKEFILE, SCBWIN.MAK, CLI\SCBCLI.MAK)
+*.OBJ
+*.RES
+*.EXE
+*.LNK
+*.MAP
+*.PDB
+*.SBR
+*.BSC
+*.PCH
+*.ILK
+
+# Visual Workbench / App Studio state (rebuilt automatically)
+*.VCW
+*.WSP
+*.APS
+
+# Compiler temp files left by an interrupted build
+$$*
+[0-9][0-9][0-9][0-9][0-9][0-9]??
+
+# Keys and test files: never commit a key
+*.KEY
+TUX*
+*.E[0-9A-F][0-9A-F]
+*.DEC
+*.LOG

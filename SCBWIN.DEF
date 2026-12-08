@@ -1,0 +1,21 @@
+; SCBWIN.DEF - module definition for SCB for Windows 3.11
+
+NAME         SCBWIN
+DESCRIPTION  'SCB - Secure Codebook Encryption for Windows 3.11'
+EXETYPE      WINDOWS
+STUB         'WINSTUB.EXE'
+
+CODE         PRELOAD MOVEABLE DISCARDABLE
+DATA         PRELOAD MOVEABLE MULTIPLE
+
+HEAPSIZE     4096
+STACKSIZE    10240
+
+EXPORTS
+    MainDlgProc     @1
+    AboutDlgProc    @2
+    ProgressWndProc @3
+    BadgeWndProc    @4
+    LayoutWndProc   @5
+    KeyDlgProc      @6
+    EntropyWndProc  @7

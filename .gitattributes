@@ -1,0 +1,3 @@
+# Store every file exactly as it is: the sources must keep DOS (CR+LF)
+# line endings to display correctly in Windows 3.1 tools.
+* -text
