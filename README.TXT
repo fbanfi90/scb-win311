@@ -57,3 +57,7 @@ Sources
   SCBMEM.C    huge allocation for Win16 / DOS / other
   SCBWIN.*    GUI (dialog, custom progress / status / block-layout controls)
   SCBCLI.C    command line front end; also builds with gcc for testing
+
+License
+-------
+  MIT, see LICENSE. Copyright (C) 2026 Fabio Banfi.

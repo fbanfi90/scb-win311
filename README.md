@@ -97,4 +97,6 @@ NMAKE
 - Files are processed in memory, so the largest file depends on free Windows memory: input + output + hash table, plus one more copy to verify.
 - Windows 3.1 has no secure random number source. For keys that protect anything valuable, make the key on a modern system, for example `head -c 16 /dev/urandom > SCB.KEY`.
 
-Copyright (C) 2026 Fabio Banfi
+## License
+
+[MIT](LICENSE). Copyright (C) 2026 Fabio Banfi.
