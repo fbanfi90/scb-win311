@@ -74,8 +74,10 @@ BEGIN
     GROUPBOX        "Analysis", -1, 6, 172, 150, 68
     LTEXT           "", IDC_AN_SIZE, 12, 182, 140, 8
     LTEXT           "", IDC_AN_BLOCKS, 12, 191, 140, 8
-    LTEXT           "", IDC_AN_SEC, 12, 200, 140, 8
-    LTEXT           "", IDC_AN_COR, 12, 209, 140, 8
+    CONTROL         "", IDC_AN_SEC, "ScbRated", WS_CHILD | WS_VISIBLE,
+                    12, 200, 140, 8
+    CONTROL         "", IDC_AN_COR, "ScbRated", WS_CHILD | WS_VISIBLE,
+                    12, 209, 140, 8
     LTEXT           "", IDC_AN_REC, 12, 218, 140, 8
     LTEXT           "", IDC_AN_REP, 12, 227, 140, 8
 
@@ -106,16 +108,32 @@ BEGIN
     PUSHBUTTON      "Cancel", IDCANCEL, 104, 130, 52, 14
 END
 
-ABOUTDLG DIALOG 30, 40, 214, 96
+/* Laid out like the standard Windows 3.1 About boxes: no FONT statement,
+ * so the dialog uses the bold System font (and dialog units follow it). */
+ABOUTDLG DIALOG 30, 40, 216, 136
 STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "About SCB"
-FONT 8, "MS Sans Serif"
 BEGIN
-    ICON            "ScbIcon", IDC_ABOUT_ICON, 10, 10, 18, 20
-    LTEXT           "SCB for Windows 3.11", -1, 40, 10, 166, 8
-    LTEXT           "Secure Codebook (SCB) mode: semantically secure, length-preserving file encryption with AES-128 and SHA-256.",
-                    -1, 40, 22, 166, 24
-    LTEXT           "https://eprint.iacr.org/2022/1702", -1, 40, 48, 166, 8
-    LTEXT           "Copyright (C) 2026 Fabio Banfi", -1, 40, 60, 166, 8
-    DEFPUSHBUTTON   "OK", IDOK, 87, 76, 40, 14
+    ICON            "ScbIcon", IDC_ABOUT_ICON, 8, 6, 16, 16
+    LTEXT           "SCB", -1, 40, 6, 120, 8
+    DEFPUSHBUTTON   "OK", IDOK, 170, 6, 40, 14
+    LTEXT           "Secure Codebook Encryption", -1, 40, 18, 126, 8
+    LTEXT           "Version 1.0", -1, 40, 26, 126, 8
+    LTEXT           "Copyright (C) 2026 Fabio Banfi", IDC_ABOUT_COPY,
+                    40, 34, 170, 8
+    LTEXT           "MIT License", -1, 40, 42, 170, 8
+
+    CONTROL         "", -1, "static", SS_BLACKRECT, 40, 58, 170, 1
+    LTEXT           "Length-preserving, semantically secure", -1,
+                    40, 64, 170, 8
+    LTEXT           "file encryption: AES-128 and SHA-256.", -1,
+                    40, 72, 170, 8
+    LTEXT           "https://eprint.iacr.org/2022/1702", -1, 40, 82, 170, 8
+
+    CONTROL         "", -1, "static", SS_BLACKRECT, 40, 98, 170, 1
+    LTEXT           "", IDC_ABOUT_MODE, 40, 104, 170, 8
+    LTEXT           "Memory:", -1, 40, 112, 70, 8
+    LTEXT           "", IDC_ABOUT_MEM, 112, 112, 98, 8
+    LTEXT           "System Resources:", -1, 40, 120, 70, 8
+    LTEXT           "", IDC_ABOUT_RES, 112, 120, 98, 8
 END

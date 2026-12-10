@@ -2,7 +2,7 @@
 
 File encryption in **Secure Codebook (SCB) mode** for Windows for Workgroups 3.11, written in 16-bit C with Microsoft Visual C++ 1.0. It includes a Windows GUI (`SCBWIN.EXE`) and a DOS command-line tool (`SCBCLI.EXE`).
 
-![SCB for Windows 3.11 after encrypting a file](SHOTS/7-DONE.PNG)
+![SCB for Windows 3.11 after encrypting a file](SHOTS/4-DONE.PNG)
 
 SCB is a semantically secure, length-preserving encryption mode built from AES-128 and SHA-256: the encrypted file is exactly as long as the original. It is described in the paper [IACR ePrint 2022/1702](https://eprint.iacr.org/2022/1702).
 
@@ -10,7 +10,8 @@ Files are compatible in both directions with `scb_file` from [fbanfi90/scb](http
 
 ## Features
 
-- **Two parameters, shown live.** Sliders set σ (counter bits, security) and τ (hash bits, correctness), with σ + τ ≤ 128. The block layout and an analysis of the input file update as you move them: block count, whether the file is within the security bound, the error risk, and suggested parameters.
+- **Two parameters, shown live.** Sliders set σ (counter bits, security) and τ (hash bits, correctness), with σ + τ ≤ 128. The block layout updates as you move them.
+- **File analysis.** For the chosen file, the program shows its size and block count, rates security (SECURE / INSECURE) and the error risk (LOW / MEDIUM / HIGH) in colour, and suggests parameters.
 - **Verify.** Optionally decrypts the result in memory right after encrypting and reports any block errors.
 - **New random key.** Builds a 16-byte key file from mouse movement and timings, mixed with SHA-256.
 - **Parameters in the file name.** The output name records the parameters (`TUX.BMP` → `TUX.E3D` for σ = 24, τ = 104), so decryption picks them up automatically.
@@ -21,20 +22,12 @@ Files are compatible in both directions with `scb_file` from [fbanfi90/scb](http
 
 <table>
 <tr>
-<td><img src="SHOTS/1-READY.PNG" alt="Main window at start"><br>1. Start: choose an input file and a key.</td>
-<td><img src="SHOTS/2-INPUT.PNG" alt="Input file selected"><br>2. After choosing <code>TUX.BMP</code>, the analysis shows that σ = 16 is too small for this file.</td>
+<td valign="top" width="50%"><img src="SHOTS/1-CHECK.PNG" alt="Input file loaded, analysis rates it insecure"><br><b>1. Check the file.</b> After choosing <code>TUX.BMP</code> (73.4 KB), the analysis rates it INSECURE: with σ = 16, SCB is only secure for files up to 64 KB.</td>
+<td valign="top" width="50%"><img src="SHOTS/2-TUNE.PNG" alt="Parameters adjusted, analysis rates it secure"><br><b>2. Adjust σ and τ.</b> With σ = 24 and τ = 104, the suggested values, the file is SECURE (up to 16 MB) and the error risk is LOW (about 2<sup>-79</sup>).</td>
 </tr>
 <tr>
-<td><img src="SHOTS/3-KEYGEN.PNG" alt="Collecting randomness for a new key"><br>3. <b>New Key...</b>: move the mouse to collect randomness.</td>
-<td><img src="SHOTS/4-KEYOK.PNG" alt="Enough randomness collected"><br>4. Enough randomness collected: save the key.</td>
-</tr>
-<tr>
-<td><img src="SHOTS/5-KEYSET.PNG" alt="Key file saved"><br>5. The key file is filled in.</td>
-<td><img src="SHOTS/6-VERIFY.PNG" alt="Encrypting and verifying"><br>6. With the suggested σ = 24, τ = 104: encrypt, then verify.</td>
-</tr>
-<tr>
-<td><img src="SHOTS/7-DONE.PNG" alt="Encryption finished"><br>7. Done: <code>TUX.E3D</code> written, with no block errors.</td>
-<td></td>
+<td valign="top" width="50%"><img src="SHOTS/3-KEY.PNG" alt="Collecting randomness for a new key"><br><b>3. Make a key.</b> <b>New Key...</b> collects randomness from mouse movement. When the bar is full, save the 16-byte key file.</td>
+<td valign="top" width="50%"><img src="SHOTS/4-DONE.PNG" alt="Encryption finished without errors"><br><b>4. Encrypt.</b> <code>TUX.E3D</code> is written. With <b>Verify</b> on, it is also decrypted in memory and checked: error-free.</td>
 </tr>
 </table>
 
@@ -45,7 +38,10 @@ Files are compatible in both directions with `scb_file` from [fbanfi90/scb](http
 | Counter (security) | σ in bits: 8, 16, ..., 120 | `max_count` = σ / 8, in bytes |
 | Hash (correctness) | τ in bits: 8, 16, ..., 120 | `max_hash` = τ / 8, in bytes |
 
-σ + τ is at most 128 bits (one AES block). As a rule of thumb, σ bounds the file size that is encrypted securely (2^σ bytes, so 64 KB for σ = 16 and 16 MB for σ = 24), and τ sets the probability that a block fails to decrypt. **Maximize hash bits** keeps τ = 128 − σ.
+σ + τ is at most 128 bits (one AES block). **Maximize hash bits** keeps τ = 128 − σ.
+
+- **σ sets security:** files up to 2<sup>σ</sup> bytes are encrypted securely, so 64 KB for σ = 16 and 16 MB for σ = 24.
+- **τ sets correctness:** the chance that some block of the file fails to decrypt is about *n*<sup>2</sup> / 2<sup>τ+1</sup> for a file of *n* blocks. The line under the sliders shows this risk for the largest file σ allows, the worst case. The Analysis shows it for the chosen file, rated LOW below 2<sup>-40</sup>, MEDIUM up to 2<sup>-20</sup>, and HIGH above.
 
 Output names use DOS 8.3 names instead of `scb_file`'s `file.enc_c_h`:
 

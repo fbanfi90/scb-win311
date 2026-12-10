@@ -28,6 +28,20 @@
 #define BADGE_WARN 3
 #define BADGE_ERR  4
 
+/* Rated text (Analysis lines): the part between two \1 characters is
+ * drawn in the rating's colour, e.g. "Security: \1SECURE\1 (...)". */
+#define RM_SETLEVEL    (WM_USER + 1)    /* rated text: wParam = RATE_* */
+#define RATE_NONE  0
+#define RATE_GOOD  1    /* dark green */
+#define RATE_MED   2    /* dark yellow: Windows' 20 standard colours have
+                         * no orange, so orange would not show as orange */
+#define RATE_BAD   3    /* dark red */
+
+/* Error risk 2^e: HIGH above 2^-20 (one in a million), MEDIUM down to
+ * 2^-40 (one in a trillion), LOW below that. */
+#define RISK_HIGH  (-20)
+#define RISK_MED   (-40)
+
 #define PATHLEN 144
 #define IOCHUNK 32768u
 
@@ -36,6 +50,7 @@ BOOL CALLBACK _export AboutDlgProc(HWND, UINT, WPARAM, LPARAM);
 LRESULT CALLBACK _export ProgressWndProc(HWND, UINT, WPARAM, LPARAM);
 LRESULT CALLBACK _export BadgeWndProc(HWND, UINT, WPARAM, LPARAM);
 LRESULT CALLBACK _export LayoutWndProc(HWND, UINT, WPARAM, LPARAM);
+LRESULT CALLBACK _export RatedWndProc(HWND, UINT, WPARAM, LPARAM);
 BOOL CALLBACK _export KeyDlgProc(HWND, UINT, WPARAM, LPARAM);
 LRESULT CALLBACK _export EntropyWndProc(HWND, UINT, WPARAM, LPARAM);
 
@@ -64,7 +79,7 @@ typedef BOOL (WINAPI *C3D_VOID)(void);
 static HINSTANCE g_hCtl3d;
 static C3D_INST  pCtl3dRegister, pCtl3dAutoSubclass, pCtl3dUnregister;
 static C3D_DLG   pCtl3dSubclassDlgEx;
-static C3D_VOID  pCtl3dColorChange;
+static C3D_VOID  pCtl3dColorChange, pCtl3dUnAutoSubclass;
 
 static void ctl3d_init(void)
 {
@@ -84,6 +99,8 @@ static void ctl3d_init(void)
                                                   "Ctl3dSubclassDlgEx");
     pCtl3dColorChange = (C3D_VOID)GetProcAddress(g_hCtl3d,
                                                  "Ctl3dColorChange");
+    pCtl3dUnAutoSubclass = (C3D_VOID)GetProcAddress(g_hCtl3d,
+                                                    "Ctl3dUnAutoSubclass");
     if (pCtl3dRegister == NULL || pCtl3dAutoSubclass == NULL ||
         pCtl3dUnregister == NULL || pCtl3dSubclassDlgEx == NULL ||
         !pCtl3dRegister(g_hInst))
@@ -137,6 +154,32 @@ static void fmt_pow2(char *buf, int bits)
         wsprintf(buf, "%d GB", 1 << (bits - 30));
     else
         wsprintf(buf, "2^%d bytes", bits);
+}
+
+/* 75166 -> "73.4 KB" (KB, MB or GB, one decimal) */
+static void fmt_size(char *buf, u32 n)
+{
+    static const char *unit[] = { "KB", "MB", "GB" };
+    u32 div = 1024, q, tenths;
+    int u = 0;
+
+    while (u < 2 && n >= div * 1024)
+    {
+        div *= 1024;
+        ++u;
+    }
+    q = n / (div / 1024);               /* n in 1/1024ths of the unit */
+    tenths = (q * 10 + 512) / 1024;
+    wsprintf(buf, "%lu.%lu %s", tenths / 10, tenths % 10, (LPSTR)unit[u]);
+}
+
+/* Error risk 2^e as text: "2^-79", or "< 2^-99" when tiny. */
+static void fmt_risk(char *buf, int e)
+{
+    if (e < -99)
+        lstrcpy(buf, "< 2^-99");
+    else
+        wsprintf(buf, "2^%d", e);
 }
 
 /* smallest k with 2^k >= n */
@@ -309,19 +352,28 @@ static void show_repeats(const scb_stats *st)
     SetDlgItemText(g_hDlg, IDC_AN_REP, buf);
 }
 
+static void set_rated(int id, int level, LPCSTR text)
+{
+    HWND hwnd = GetDlgItem(g_hDlg, id);
+
+    SendMessage(hwnd, RM_SETLEVEL, (WPARAM)level, 0);
+    SetWindowText(hwnd, text);
+}
+
 static void update_analysis(void)
 {
     char buf[96], num[16], num2[16];
     u32 len, blocks;
-    int lb, e, rec;
+    int lb, e, rec, level;
+    BOOL secure;
 
     show_repeats(NULL);
     if (g_inSize < 0)
     {
         SetDlgItemText(g_hDlg, IDC_AN_SIZE, "File size: (no input file)");
         SetDlgItemText(g_hDlg, IDC_AN_BLOCKS, "Blocks: -");
-        SetDlgItemText(g_hDlg, IDC_AN_SEC, "Security: -");
-        SetDlgItemText(g_hDlg, IDC_AN_COR, "Error risk: -");
+        set_rated(IDC_AN_SEC, RATE_NONE, "Security: -");
+        set_rated(IDC_AN_COR, RATE_NONE, "Error risk: -");
         SetDlgItemText(g_hDlg, IDC_AN_REC, "Suggested: -");
         return;
     }
@@ -330,7 +382,13 @@ static void update_analysis(void)
     lb = log2ceil(blocks);
 
     fmt_num(num, len);
-    wsprintf(buf, "File size: %s bytes", (LPSTR)num);
+    if (len < 1024)
+        wsprintf(buf, "File size: %s bytes", (LPSTR)num);
+    else
+    {
+        fmt_size(num2, len);
+        wsprintf(buf, "File size: %s bytes (%s)", (LPSTR)num, (LPSTR)num2);
+    }
     SetDlgItemText(g_hDlg, IDC_AN_SIZE, buf);
 
     fmt_num(num, blocks);
@@ -338,33 +396,34 @@ static void update_analysis(void)
     SetDlgItemText(g_hDlg, IDC_AN_BLOCKS, buf);
 
     if (len < 16)
-        lstrcpy(buf, "Security: file too short (< 16 bytes)");
-    else if (8 * g_mc >= 32 || len <= ((u32)1 << (8 * g_mc)))
-    {
-        if (8 * g_mc >= 32)
-            wsprintf(buf, "Security: SECURE (size <= 2^%d)", 8 * g_mc);
-        else
-        {
-            fmt_num(num2, (u32)1 << (8 * g_mc));
-            wsprintf(buf, "Security: SECURE (<= %s)", (LPSTR)num2);
-        }
-    }
+        set_rated(IDC_AN_SEC, RATE_NONE,
+                  "Security: file too short (< 16 bytes)");
     else
     {
-        fmt_num(num2, (u32)1 << (8 * g_mc));
-        wsprintf(buf, "Security: INSECURE (> %s)", (LPSTR)num2);
+        /* secure up to 2^sigma bytes (no shift past 31 bits) */
+        secure = 8 * g_mc >= 32 || len <= ((u32)1 << (8 * g_mc));
+        fmt_pow2(num2, 8 * g_mc);
+        wsprintf(buf, secure ? "Security: \1SECURE\1 (file <= %s)" :
+                               "Security: \1INSECURE\1 (file > %s)",
+                 (LPSTR)num2);
+        set_rated(IDC_AN_SEC, secure ? RATE_GOOD : RATE_BAD, buf);
     }
-    SetDlgItemText(g_hDlg, IDC_AN_SEC, buf);
 
     /* Collision chance among blocks ~ blocks^2 / 2^(tau + 1) */
     e = 2 * lb - 8 * g_mh - 1;
-    if (e > -8)
-        lstrcpy(buf, "Error risk: HIGH - errors likely");
-    else if (e < -99)
-        lstrcpy(buf, "Error risk: negligible (< 2^-99)");
+    level = e > RISK_HIGH ? RATE_BAD : e > RISK_MED ? RATE_MED : RATE_GOOD;
+    if (e >= 0)
+        lstrcpy(num2, "errors likely");
     else
-        wsprintf(buf, "Error risk: about 2^%d", e);
-    SetDlgItemText(g_hDlg, IDC_AN_COR, buf);
+    {
+        lstrcpy(num2, "about ");
+        fmt_risk(num2 + 6, e);
+    }
+    wsprintf(buf, "Error risk: \1%s\1 (%s)",
+             (LPSTR)(level == RATE_BAD ? "HIGH" :
+                     level == RATE_MED ? "MEDIUM" : "LOW"),
+             (LPSTR)num2);
+    set_rated(IDC_AN_COR, level, buf);
 
     /* sigma >= log(file size), rounded up to whole bytes; tau = rest */
     rec = (log2ceil(len) + 7) / 8;
@@ -378,7 +437,8 @@ static void update_analysis(void)
 
 static void update_params(void)
 {
-    char buf[96], sz[24];
+    char buf[96], sz[24], risk[24];
+    int e;
     BOOL maxTau = IsDlgButtonChecked(g_hDlg, IDC_MAXTAU);
 
     if (maxTau)
@@ -394,9 +454,19 @@ static void update_params(void)
              (LPSTR)(g_mh == 1 ? "" : "s"));
     SetDlgItemText(g_hDlg, IDC_TAU_VAL, buf);
 
+    /* Error risk for the largest file sigma covers (2^sigma bytes =
+     * 2^(sigma - 4) blocks): the worst case for any secure file. */
+    e = 2 * (8 * g_mc - 4) - 8 * g_mh - 1;
     fmt_pow2(sz, 8 * g_mc);
+    if (e >= 0)
+        lstrcpy(risk, "errors likely");
+    else
+    {
+        lstrcpy(risk, "error risk ");
+        fmt_risk(risk + 11, e);
+    }
     wsprintf(buf, "sigma = security (files up to %s), "
-             "tau = correctness.", (LPSTR)sz);
+             "tau = correctness (%s).", (LPSTR)sz, (LPSTR)risk);
     SetDlgItemText(g_hDlg, IDC_SIGMA_DESC, buf);
 
     wsprintf(buf, "Used: %d of 128 bits (%d zero)", 8 * (g_mc + g_mh),
@@ -979,6 +1049,70 @@ LRESULT CALLBACK _export BadgeWndProc(HWND hwnd, UINT msg, WPARAM wParam,
     return DefWindowProc(hwnd, msg, wParam, lParam);
 }
 
+/* A one-line label like LTEXT, except that the text between two \1
+ * characters is drawn in the colour of the rating set with RM_SETLEVEL. */
+LRESULT CALLBACK _export RatedWndProc(HWND hwnd, UINT msg, WPARAM wParam,
+                                      LPARAM lParam)
+{
+    static const COLORREF color[] = {
+        0, RGB(0, 128, 0), RGB(128, 128, 0), RGB(128, 0, 0)
+    };
+    PAINTSTRUCT ps;
+    RECT rc;
+    HDC hdc;
+    HFONT hOld;
+    HBRUSH hbr;
+    char txt[96];
+    char *p, *end;
+    int x, level;
+    BOOL rated = FALSE;
+
+    switch (msg)
+    {
+    case RM_SETLEVEL:
+        SetWindowWord(hwnd, 0, (WORD)wParam);
+        return 0;
+
+    case WM_SETTEXT:
+        DefWindowProc(hwnd, msg, wParam, lParam);
+        InvalidateRect(hwnd, NULL, TRUE);
+        return 0;
+
+    case WM_ERASEBKGND:
+        return 1;
+
+    case WM_PAINT:
+        hdc = BeginPaint(hwnd, &ps);
+        hOld = select_dlg_font(hwnd, hdc);
+        level = (int)GetWindowWord(hwnd, 0);
+        GetClientRect(hwnd, &rc);
+        hbr = CreateSolidBrush(GetSysColor(COLOR_BTNFACE));
+        FillRect(hdc, &rc, hbr);
+        DeleteObject(hbr);
+        SetBkMode(hdc, TRANSPARENT);
+        GetWindowText(hwnd, txt, sizeof(txt));
+
+        /* draw the pieces between the \1 marks, toggling the colour */
+        x = 0;
+        for (p = txt; *p != '\0'; p = (*end != '\0') ? end + 1 : end)
+        {
+            for (end = p; *end != '\0' && *end != '\1'; ++end)
+                ;
+            SetTextColor(hdc, (rated && level != RATE_NONE) ?
+                         color[level] : GetSysColor(COLOR_BTNTEXT));
+            TextOut(hdc, x, 0, p, (int)(end - p));
+            x += (int)LOWORD(GetTextExtent(hdc, p, (int)(end - p)));
+            if (*end == '\1')
+                rated = !rated;
+        }
+        if (hOld)
+            SelectObject(hdc, hOld);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    return DefWindowProc(hwnd, msg, wParam, lParam);
+}
+
 /* The 128-bit block a repeated plaintext block is turned into before
  * encryption: [ zero bytes | counter (sigma) | truncated hash (tau) ]. */
 LRESULT CALLBACK _export LayoutWndProc(HWND hwnd, UINT msg, WPARAM wParam,
@@ -1049,6 +1183,32 @@ LRESULT CALLBACK _export LayoutWndProc(HWND hwnd, UINT msg, WPARAM wParam,
 
 /* ---- Dialog procedures ------------------------------------------------------------ */
 
+static void center_window(HWND hwnd, HWND hOwner);
+
+/* Fill in what the standard Windows 3.1 About boxes show: the mode,
+ * free memory and free system resources, read when the box opens. */
+static void about_init(HWND hDlg)
+{
+    char buf[40], num[16];
+
+    /* (C) -> the real copyright sign (0xA9 in the Windows character set),
+     * written as an escape so the source files stay plain ASCII. */
+    SetDlgItemText(hDlg, IDC_ABOUT_COPY, "Copyright \251 2026 Fabio Banfi");
+
+    SetDlgItemText(hDlg, IDC_ABOUT_MODE, (GetWinFlags() & WF_ENHANCED) ?
+                   "386 Enhanced Mode" : "Standard Mode");
+
+    fmt_num(num, GetFreeSpace(0) / 1024);
+    wsprintf(buf, "%s KB Free", (LPSTR)num);
+    SetDlgItemText(hDlg, IDC_ABOUT_MEM, buf);
+
+    wsprintf(buf, "%u%% Free",
+             GetFreeSystemResources(GFSR_SYSTEMRESOURCES));
+    SetDlgItemText(hDlg, IDC_ABOUT_RES, buf);
+
+    center_window(hDlg, GetParent(hDlg));
+}
+
 BOOL CALLBACK _export AboutDlgProc(HWND hDlg, UINT msg, WPARAM wParam,
                                    LPARAM lParam)
 {
@@ -1056,6 +1216,7 @@ BOOL CALLBACK _export AboutDlgProc(HWND hDlg, UINT msg, WPARAM wParam,
     switch (msg)
     {
     case WM_INITDIALOG:
+        about_init(hDlg);
         return TRUE;
     case WM_COMMAND:
         if (wParam == IDOK || wParam == IDCANCEL)
@@ -1071,7 +1232,16 @@ BOOL CALLBACK _export AboutDlgProc(HWND hDlg, UINT msg, WPARAM wParam,
 static void about_box(void)
 {
     FARPROC proc = MakeProcInstance((FARPROC)AboutDlgProc, g_hInst);
+    /* Plain Windows look, like the system About boxes: white background,
+     * standard frame, no CTL3D.  Switch CTL3D's automatic 3-D look off
+     * while the box is open. */
+    BOOL plain = g_hCtl3d != NULL && pCtl3dUnAutoSubclass != NULL;
+
+    if (plain)
+        pCtl3dUnAutoSubclass();
     DialogBox(g_hInst, "ABOUTDLG", g_hDlg, (DLGPROC)proc);
+    if (plain)
+        pCtl3dAutoSubclass(g_hInst);
     FreeProcInstance(proc);
 }
 
@@ -1534,6 +1704,11 @@ static BOOL register_classes(void)
 
     wc.lpfnWndProc = LayoutWndProc;
     wc.lpszClassName = "ScbLayout";
+    if (!RegisterClass(&wc))
+        return FALSE;
+
+    wc.lpfnWndProc = RatedWndProc;
+    wc.lpszClassName = "ScbRated";
     if (!RegisterClass(&wc))
         return FALSE;
 

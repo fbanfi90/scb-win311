@@ -9,6 +9,7 @@
 *.BSC
 *.PCH
 *.ILK
+*.ZIP
 
 # Visual Workbench / App Studio state (rebuilt automatically)
 *.VCW

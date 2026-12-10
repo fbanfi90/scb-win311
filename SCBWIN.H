@@ -50,6 +50,10 @@
 
 /* About dialog */
 #define IDC_ABOUT_ICON   301
+#define IDC_ABOUT_COPY   302
+#define IDC_ABOUT_MODE   303
+#define IDC_ABOUT_MEM    304
+#define IDC_ABOUT_RES    305
 
 /* Key generator dialog */
 #define IDC_KTEXT        401

@@ -1,3 +1,5 @@
+# Microsoft Visual C++ generated build script - Do not modify
+
 PROJ = SCBCLI
 DEBUG = 0
 PROGTYPE = 6
@@ -8,7 +10,7 @@ D_RCDEFINES = -d_DEBUG
 R_RCDEFINES = -dNDEBUG
 ORIGIN = MSVC
 ORIGIN_VER = 1.00
-PROJPATH =UNKNOWN
+PROJPATH = C:\PROJECTS\SCB\CLI\
 USEMFC = 0
 CC = cl
 CPP = cl
@@ -17,7 +19,7 @@ CCREATEPCHFLAG =
 CPPCREATEPCHFLAG = 
 CUSEPCHFLAG = 
 CPPUSEPCHFLAG = 
-FIRSTC = ..\AES.C
+FIRSTC = ..\AES.C    
 FIRSTCPP =             
 RC = rc
 CFLAGS_D_DEXE = /nologo /W3 /G2 /Gs /Zi /D_DEBUG /Od /AL /D_DOS /Fd"SCBCLI.PDB"
@@ -46,41 +48,44 @@ RCDEFINES = $(R_RCDEFINES)
 !endif
 !if [if exist MSVC.BND del MSVC.BND]
 !endif
+SBRS = AES.SBR \
+		HMAP.SBR \
+		SCBCLI.SBR \
+		SCBCORE.SBR \
+		SCBMEM.SBR \
+		SHA256.SBR
 
 
-AES_DEP = ..\aes.h \
-	..\scbtypes.h
+AES_DEP = c:\projects\scb\aes.h \
+	c:\projects\scb\scbtypes.h
 
 
-HMAP_DEP = ..\hmap.h \
-	..\scbtypes.h
+HMAP_DEP = c:\projects\scb\hmap.h \
+	c:\projects\scb\scbtypes.h
 
 
-SCBCLI_DEP = ..\scbtypes.h \
-	..\scbcore.h \
-	..\aes.h \
-	..\sha256.h \
-	..\hmap.h
+SCBCLI_DEP = c:\projects\scb\scbcore.h \
+	c:\projects\scb\scbtypes.h
 
 
-SCBCORE_DEP = ..\scbtypes.h \
-	..\scbcore.h \
-	..\aes.h \
-	..\sha256.h \
-	..\hmap.h
+SCBCORE_DEP = c:\projects\scb\aes.h \
+	c:\projects\scb\scbtypes.h \
+	c:\projects\scb\sha256.h \
+	c:\projects\scb\hmap.h \
+	c:\projects\scb\scbcore.h
 
 
-SCBMEM_DEP = ..\scbtypes.h
+SCBMEM_DEP = c:\projects\scb\scbtypes.h
 
 
-SHA256_DEP = ..\sha256.h \
-	..\scbtypes.h
+SHA256_DEP = c:\projects\scb\sha256.h \
+	c:\projects\scb\scbtypes.h
 
 
 all:	$(PROJ).EXE
 
 AES.OBJ:	..\AES.C $(AES_DEP)
-	$(CC) $(CFLAGS) $(CCREATEPCHFLAG) /c ..\AES.C
+	$(CC) $(CFLAGS) $(CUSEPCHFLAG) /c ..\AES.C
 
 HMAP.OBJ:	..\HMAP.C $(HMAP_DEP)
 	$(CC) $(CFLAGS) $(CUSEPCHFLAG) /c ..\HMAP.C
@@ -108,6 +113,8 @@ SHA256.OBJ +
 $(OBJS_EXT)
 $(PROJ).EXE
 $(MAPFILE)
+c:\msvc\lib\+
+c:\msvc\mfc\lib\+
 $(LIBS)
 $(DEFFILE);
 <<
@@ -115,3 +122,9 @@ $(DEFFILE);
 
 run: $(PROJ).EXE
 	$(PROJ) $(RUNFLAGS)
+
+
+$(PROJ).BSC: $(SBRS)
+	bscmake @<<
+/o$@ $(SBRS)
+<<
