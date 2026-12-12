@@ -786,6 +786,25 @@ static void run_job(void)
         fail("Output file must differ from the input file.");
         return;
     }
+    
+    ret = read_whole(in, &src, &len, 0, 50);
+    if (ret != 0)
+    {
+        fail(ret == -2 ? "Not enough memory for the input file." :
+             ret == -3 ? "Cancelled." : "Cannot read input file.");
+        goto done;
+    }
+    if (len < 16)
+    {
+        fail("Input file must contain at least 16 bytes.");
+        goto done;
+    }
+    secure = (8 * mc >= 32) || len <= ((u32)1 << (8 * mc)); /* Security test: file size <= 2^sigma. */
+    if (!secure)                          
+    {                                                                    
+        if (MessageBox(g_hDlg, "Sigma too low for file size, encryption might be insecure.\n\nProceed anyway?", "SCB", MB_YESNO | MB_ICONQUESTION) != IDYES)
+            return;      
+    }
     if (g_outAuto && file_exists(out))
     {
         wsprintf(buf, "%s already exists.\n\nReplace it?", (LPSTR)out);
@@ -809,19 +828,7 @@ static void run_job(void)
     memcpy(key, (u8 *)kbuf, 16);
     scb_hfree(kbuf);
     kbuf = NULL;
-
-    ret = read_whole(in, &src, &len, 0, 50);
-    if (ret != 0)
-    {
-        fail(ret == -2 ? "Not enough memory for the input file." :
-             ret == -3 ? "Cancelled." : "Cannot read input file.");
-        goto done;
-    }
-    if (len < 16)
-    {
-        fail("Input file must contain at least 16 bytes.");
-        goto done;
-    }
+    
     dst = (u8 SCB_HUGE *)scb_halloc(len);
     if (dst == NULL)
     {
@@ -871,9 +878,7 @@ static void run_job(void)
     }
     set_progress(1000);
     ms = GetTickCount() - t0;
-
-    /* Same security test as scb_file: file size <= 2^sigma. */
-    secure = (8 * mc >= 32) || len <= ((u32)1 << (8 * mc));
+                                                               
     fmt_num(n1, st.blocks);
     wsprintf(buf, "%s blocks in %lu.%02lu s.\nWrote %s", (LPSTR)n1,
              ms / 1000, (ms % 1000) / 10, (LPSTR)base_name(out));
