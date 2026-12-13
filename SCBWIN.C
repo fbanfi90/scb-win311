@@ -64,6 +64,8 @@ static int  g_mh = 14;          /* tau / 8 */
 static BOOL g_encrypt = TRUE;
 static BOOL g_outAuto = TRUE;   /* output name follows input/params */
 static BOOL g_settingOut;       /* we are changing IDC_OUTPUT ourselves */
+static BOOL g_outAsked;         /* overwriting IDC_OUTPUT was confirmed in
+                                 * the Save dialog: don't ask again */
 static long g_inSize = -1;      /* size of input file, -1 = unknown */
 
 static BOOL g_busy, g_cancel, g_exitAfter;
@@ -182,6 +184,13 @@ static void fmt_risk(char *buf, int e)
         wsprintf(buf, "2^%d", e);
 }
 
+/* SCB is secure for files up to 2^sigma bytes (no shift past 31 bits).
+ * Same test as scb_file. */
+static BOOL is_secure(u32 len, int mc)
+{
+    return 8 * mc >= 32 || len <= ((u32)1 << (8 * mc));
+}
+
 /* smallest k with 2^k >= n */
 static int log2ceil(u32 n)
 {
@@ -189,6 +198,19 @@ static int log2ceil(u32 n)
     while (k < 32 && ((u32)1 << k) < n)
         ++k;
     return k;
+}
+
+/* Error risk 2^e for a file of about 2^lb blocks: two blocks collide in
+ * their tau hash bits with chance about blocks^2 / 2^(tau + 1). */
+static int risk_exp(int lb, int mh)
+{
+    return 2 * lb - 8 * mh - 1;
+}
+
+/* The rating shown for an error risk 2^e. */
+static int risk_level(int e)
+{
+    return e > RISK_HIGH ? RATE_BAD : e > RISK_MED ? RATE_MED : RATE_GOOD;
 }
 
 /* Two-line detail text under the status badge. */
@@ -330,6 +352,7 @@ static void update_output_name(void)
     g_settingOut = TRUE;
     SetDlgItemText(g_hDlg, IDC_OUTPUT, out);
     g_settingOut = FALSE;
+    g_outAsked = FALSE;
 }
 
 /* "Repeated blocks: 123 of 4,567 (2.6%)" after a run. */
@@ -400,8 +423,7 @@ static void update_analysis(void)
                   "Security: file too short (< 16 bytes)");
     else
     {
-        /* secure up to 2^sigma bytes (no shift past 31 bits) */
-        secure = 8 * g_mc >= 32 || len <= ((u32)1 << (8 * g_mc));
+        secure = is_secure(len, g_mc);
         fmt_pow2(num2, 8 * g_mc);
         wsprintf(buf, secure ? "Security: \1SECURE\1 (file <= %s)" :
                                "Security: \1INSECURE\1 (file > %s)",
@@ -410,8 +432,8 @@ static void update_analysis(void)
     }
 
     /* Collision chance among blocks ~ blocks^2 / 2^(tau + 1) */
-    e = 2 * lb - 8 * g_mh - 1;
-    level = e > RISK_HIGH ? RATE_BAD : e > RISK_MED ? RATE_MED : RATE_GOOD;
+    e = risk_exp(lb, g_mh);
+    level = risk_level(e);
     if (e >= 0)
         lstrcpy(num2, "errors likely");
     else
@@ -456,7 +478,7 @@ static void update_params(void)
 
     /* Error risk for the largest file sigma covers (2^sigma bytes =
      * 2^(sigma - 4) blocks): the worst case for any secure file. */
-    e = 2 * (8 * g_mc - 4) - 8 * g_mh - 1;
+    e = risk_exp(8 * g_mc - 4, g_mh);
     fmt_pow2(sz, 8 * g_mc);
     if (e >= 0)
         lstrcpy(risk, "errors likely");
@@ -487,23 +509,33 @@ static void set_params(int mc, int mh)
     update_params();
 }
 
-/* In decrypt mode, take sigma/tau from an input extension of the form
- * .Exy (as written by the encrypt mode).  Name only, no disk access, so
- * it can run on every keystroke.  Returns TRUE if the parameters changed. */
-static BOOL detect_params(void)
+/* max_count / max_hash from an extension of the form .Exy, as written by
+ * the encrypt mode (x, y in hex).  Name only, no disk access. */
+static BOOL ext_params(char *path, int *pmc, int *pmh)
 {
-    char in[PATHLEN], buf[80];
-    char *ext;
+    char *ext = find_ext(path);
     int mc, mh;
 
-    if (g_encrypt || !get_path(IDC_INPUT, in))
-        return FALSE;
-    ext = find_ext(in);
     if (ext == NULL || lstrlen(ext) != 3 || (ext[0] != 'E' && ext[0] != 'e'))
         return FALSE;
     mc = hexval(ext[1]);
     mh = hexval(ext[2]);
-    if (mc < 1 || mh < 1 || mc + mh > 16 || (mc == g_mc && mh == g_mh))
+    if (mc < 1 || mh < 1 || mc + mh > 16)
+        return FALSE;
+    *pmc = mc;
+    *pmh = mh;
+    return TRUE;
+}
+
+/* In decrypt mode, set sigma/tau from the input name.  Cheap enough to
+ * run on every keystroke.  Returns TRUE if the parameters changed. */
+static BOOL detect_params(void)
+{
+    char in[PATHLEN], buf[80];
+    int mc, mh;
+
+    if (g_encrypt || !get_path(IDC_INPUT, in) || !ext_params(in, &mc, &mh) ||
+        (mc == g_mc && mh == g_mh))
         return FALSE;
     wsprintf(buf, "sigma %d, tau %d taken from the file name.",
              8 * mc, 8 * mh);
@@ -620,6 +652,7 @@ static void browse(int id)
         SetDlgItemText(g_hDlg, IDC_OUTPUT, file);
         g_settingOut = FALSE;
         g_outAuto = FALSE;
+        g_outAsked = TRUE;      /* OFN_OVERWRITEPROMPT has asked */
     }
     else
     {
@@ -749,7 +782,7 @@ static void fail(LPCSTR msg)
 static void run_job(void)
 {
     char in[PATHLEN], keyp[PATHLEN], out[PATHLEN];
-    char buf[160], n1[16];
+    char buf[160], n1[16], sz[48];
     u8 key[16];
     u8 SCB_HUGE *kbuf = NULL;
     u8 SCB_HUGE *src = NULL;
@@ -760,7 +793,7 @@ static void run_job(void)
     BOOL secure;
     DWORD t0, ms;
     scb_stats st, st2;
-    int ret, mc = g_mc, mh = g_mh;
+    int ret, e, fmc, fmh, mc = g_mc, mh = g_mh;
     u32 split = verify ? 500 : 900;
 
     if (!get_path(IDC_INPUT, in))
@@ -786,31 +819,65 @@ static void run_job(void)
         fail("Output file must differ from the input file.");
         return;
     }
-    
-    ret = read_whole(in, &src, &len, 0, 50);
-    if (ret != 0)
+
+    /* refresh_size() above has just re-read the input size: warn before
+     * anything is read or allocated.  Lines are kept short so the box is
+     * no wider than the main window (fits 640 x 480). */
+    if (g_encrypt && g_inSize >= 16 && !is_secure((u32)g_inSize, mc))
     {
-        fail(ret == -2 ? "Not enough memory for the input file." :
-             ret == -3 ? "Cancelled." : "Cannot read input file.");
-        goto done;
+        fmt_pow2(sz, 8 * mc);
+        wsprintf(buf, "%s is too large for sigma %d:\nSCB is secure only "
+                 "for files up to %s.\n\nEncrypt anyway?",
+                 (LPSTR)base_name(in), 8 * mc, (LPSTR)sz);
+        if (MessageBox(g_hDlg, buf, "SCB",
+                       MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2) != IDYES)
+            return;
     }
-    if (len < 16)
+    if (g_encrypt && g_inSize >= 16)
     {
-        fail("Input file must contain at least 16 bytes.");
-        goto done;
+        e = risk_exp(log2ceil(((u32)g_inSize + 15) / 16), mh);
+        if (risk_level(e) == RATE_BAD)
+        {
+            if (e >= 0)
+                lstrcpy(sz, "errors are likely.");
+            else
+            {
+                lstrcpy(sz, "the error risk is about ");
+                fmt_risk(sz + 24, e);
+                lstrcat(sz, ".");
+            }
+            wsprintf(buf, "With tau %d, %s may not decrypt\ncorrectly: %s"
+                     "\n\nEncrypt anyway?", 8 * mh, (LPSTR)base_name(in),
+                     (LPSTR)sz);
+            if (MessageBox(g_hDlg, buf, "SCB",
+                           MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2) !=
+                IDYES)
+                return;
+        }
     }
-    secure = (8 * mc >= 32) || len <= ((u32)1 << (8 * mc)); /* Security test: file size <= 2^sigma. */
-    if (!secure)                          
-    {                                                                    
-        if (MessageBox(g_hDlg, "Sigma too low for file size, encryption might be insecure.\n\nProceed anyway?", "SCB", MB_YESNO | MB_ICONQUESTION) != IDYES)
-            return;      
-    }
-    if (g_outAuto && file_exists(out))
+    /* decrypting with other values than the file was made with gives a
+     * wrong result, without any error */
+    if (!g_encrypt && ext_params(in, &fmc, &fmh) && (fmc != mc || fmh != mh))
     {
-        wsprintf(buf, "%s already exists.\n\nReplace it?", (LPSTR)out);
+        wsprintf(buf, "The name %s says sigma %d, tau %d,\nbut sigma %d, "
+                 "tau %d are set: decrypting\nwith them gives a wrong "
+                 "result.\n\nDecrypt anyway?", (LPSTR)base_name(in),
+                 8 * fmc, 8 * fmh, 8 * mc, 8 * mh);
+        if (MessageBox(g_hDlg, buf, "SCB",
+                       MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2) != IDYES)
+            return;
+    }
+
+    /* Any existing output file, suggested or typed, unless the Save
+     * dialog has just asked about it (that answer counts once). */
+    if (file_exists(out) && !g_outAsked)
+    {
+        wsprintf(buf, "%s already exists.\n\nReplace it?",
+                 (LPSTR)base_name(out));
         if (MessageBox(g_hDlg, buf, "SCB", MB_YESNO | MB_ICONQUESTION) != IDYES)
             return;
     }
+    g_outAsked = FALSE;
 
     set_busy(TRUE);
     g_cancel = FALSE;
@@ -828,7 +895,19 @@ static void run_job(void)
     memcpy(key, (u8 *)kbuf, 16);
     scb_hfree(kbuf);
     kbuf = NULL;
-    
+
+    ret = read_whole(in, &src, &len, 0, 50);
+    if (ret != 0)
+    {
+        fail(ret == -2 ? "Not enough memory for the input file." :
+             ret == -3 ? "Cancelled." : "Cannot read input file.");
+        goto done;
+    }
+    if (len < 16)
+    {
+        fail("Input file must contain at least 16 bytes.");
+        goto done;
+    }
     dst = (u8 SCB_HUGE *)scb_halloc(len);
     if (dst == NULL)
     {
@@ -878,7 +957,8 @@ static void run_job(void)
     }
     set_progress(1000);
     ms = GetTickCount() - t0;
-                                                               
+
+    secure = is_secure(len, mc);
     fmt_num(n1, st.blocks);
     wsprintf(buf, "%s blocks in %lu.%02lu s.\nWrote %s", (LPSTR)n1,
              ms / 1000, (ms % 1000) / 10, (LPSTR)base_name(out));
@@ -1547,7 +1627,13 @@ BOOL CALLBACK _export MainDlgProc(HWND hDlg, UINT msg, WPARAM wParam,
         case IDC_ENC:
         case IDC_DEC:
             if (code == BN_CLICKED)
+            {
+                /* a name chosen for the other operation doesn't carry
+                 * over: suggest one again */
+                if ((id == IDC_ENC) != g_encrypt)
+                    g_outAuto = TRUE;
                 set_mode(id == IDC_ENC);
+            }
             return TRUE;
         case IDC_MAXTAU:
             if (code == BN_CLICKED)
@@ -1556,6 +1642,7 @@ BOOL CALLBACK _export MainDlgProc(HWND hDlg, UINT msg, WPARAM wParam,
         case IDC_INPUT:
             if (code == EN_CHANGE)
             {
+                g_outAuto = TRUE;   /* new input: suggest an output name */
                 if (!detect_params())
                     update_output_name();
             }
@@ -1564,8 +1651,11 @@ BOOL CALLBACK _export MainDlgProc(HWND hDlg, UINT msg, WPARAM wParam,
             return TRUE;
         case IDC_OUTPUT:
             if (code == EN_CHANGE && !g_settingOut)
+            {
                 g_outAuto =
                     GetWindowTextLength(GetDlgItem(hDlg, IDC_OUTPUT)) == 0;
+                g_outAsked = FALSE;
+            }
             return TRUE;
         case IDC_BR_INPUT:
         case IDM_INPUT:
